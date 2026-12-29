@@ -153,6 +153,11 @@ dialog button:focus-visible{outline-offset:-2px}
 .window video{z-index:1}
 .window .wave{max-width:920px;height:40%;gap:3px;padding:0 6%;color:#5da8b1}
 .window .wave .heard{color:#ffc751}
+.buffer{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;gap:8px;color:white;font-size:12px;font-variant-numeric:tabular-nums;background:#071e33ab;pointer-events:none;animation:fade-buffer .15s .23s both}
+.buffer:before{content:'';display:block;width:14px;height:14px;border-radius:50%;border:2px solid #ffffff47;border-top-color:#a0ede1;border-left-color:#a0ede1;animation:seek-spin .75s linear infinite}
+@keyframes fade-buffer{from{opacity:0}to{opacity:1}}
+@keyframes seek-spin{to{transform:rotate(360deg)}}
+@media(max-width:420px){.buffer{flex-direction:column}}
 #strip{padding:2px clamp(16px,5vw,112px) 8px}
 #progress{width:100%;margin:0;cursor:pointer;appearance:none;background:none;height:21px;display:block;--percent:0%}
 #progress::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(to right,#66dacc var(--percent),#385268 var(--percent))}
