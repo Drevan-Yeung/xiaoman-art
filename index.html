@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#fcfbf8">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="沿着小满号的航线，浏览《再装一箱！》的完整界面、角色装扮、动作短片、场景和声音。">
+<meta property="og:title" content="再装一箱！ · 小满号美术图鉴">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://drevan-yeung.github.io/xiaoman-art/voyage.webp">
+<title>再装一箱！ · 小满号美术图鉴</title>
+<link rel="icon" href="mark.webp">
+<link rel="preload" href="voyage.webp" as="image">
+<link rel="preload" href="items.json" as="fetch" crossorigin="anonymous">
+<link rel="stylesheet" href="gallery.css">
+<script defer src="gallery.js"></script>
+</head>
+<body>
+<header class="bar">
+  <div class="limit row">
+    <a href="#home" class="logo"><img src="mark.webp" width="42" height="42" alt=""><b>小满号</b><span></span>美术图鉴</a>
+    <nav id="topnav"><a href="#ui">游戏界面</a><a href="#films">动效演出</a><a href="#captain">角色</a><a href="#background">场景</a><a href="#audio">声音</a></nav>
+    <label class="search" for="search"><i data-icon="search"></i><input type="search" placeholder="搜索图鉴" id="search" aria-label="搜索图鉴" autocomplete="off"><kbd>/</kbd></label>
+  </div>
+</header>
+<main class="limit" id="home">
+  <div id="hero">
+    <div class="intro">
+      <div class="overline"><i data-icon="sailing"></i>三港航行记<span></span>游戏美术与动效</div>
+      <h1>再装一箱<em>!</em></h1>
+      <div class="cta"><button id="watch"><i data-icon="play"></i>看满载归港</button><a href="#captain">认识小满<i data-icon="right"></i></a></div>
+    </div>
+  </div>
+  <div class="mobilebar"><button id="mobile"><i data-icon="list"></i><span>图鉴目录</span><i data-icon="down"></i></button><button id="collapseSm">全部收起</button></div>
+  <div class="shelf">
+    <aside id="left"><nav id="directory" aria-label="图鉴目录"></nav></aside>
+    <article>
+      <div id="found" hidden><span></span><button id="removeFind">清空搜索<i data-icon="x"></i></button></div>
+      <div id="chapters"><p class="waiting">正在打开小满的图鉴…</p></div>
+      <noscript>请使用开启了 JavaScript 的浏览器查看。</noscript>
+    </article>
+  </div>
+  <footer class="bottom"><span>再装一箱！ · 小满号</span><small>本页仅供作品展示，请勿转载或商用。</small><a href="#home">回到顶部<i data-icon="up"></i></a></footer>
+</main>
+<div id="shade" hidden></div>
+<div id="queue" hidden><div id="picked"></div><button id="compare">并排看</button><button id="clear" aria-label="清空对比栏" data-icon="x"></button></div>
+<dialog id="lightbox" aria-label="作品大图与动画">
+  <div class="tools">
+    <button data-icon="back" id="back" title="回到图鉴 (Esc)"></button>
+    <div id="breadcrumb"></div>
+    <div class="toolbar"><button id="choose" title="加入对比"><i data-icon="compare"></i><span>加入对比</span></button><button id="share" title="复制本项链接"><i data-icon="link"></i><span>分享</span></button><button id="close" title="关闭" data-icon="x"></button></div>
+  </div>
+  <div id="stage"></div>
+  <div id="strip" hidden>
+    <input type="range" id="progress" value="0" step="0.001" aria-label="播放位置">
+    <div class="transport">
+      <div id="clock"></div>
+      <div class="steps">
+        <button data-icon="replay" id="restart" title="重播"></button>
+        <button data-icon="prevFrame" id="rewind" title="向前一帧"></button>
+        <button data-icon="play" id="play" title="播放或暂停"></button>
+        <button data-icon="nextFrame" id="forward" title="向后一帧"></button>
+        <button data-icon="loop" id="loop" title="循环"></button>
+      </div>
+      <select id="speed" aria-label="播放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+    </div>
+  </div>
+  <div class="arrows"><button id="prev" data-icon="left" title="上一项 (←)"></button><b id="total"></b><button id="next" data-icon="right" title="下一项 (→)"></button></div>
+</dialog>
+<div id="notice" role="status" hidden></div>
+</body>
+</html>
