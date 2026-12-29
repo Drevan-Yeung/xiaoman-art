@@ -124,7 +124,7 @@ figcaption .title{font-weight:520;font-size:13px;white-space:normal;overflow-wra
 #compare{font-size:13px;color:#153349;background:#a1e9de;border-radius:8px;padding:8px 12px;font-weight:650}
 #clear{height:28px;width:26px}
 #shade{position:fixed;z-index:27;inset:0;background:#082a3d80}
-#notice{position:fixed;z-index:40;background:#091f32ef;color:#fff;bottom:14vh;left:50%;transform:translateX(-50%);width:max-content;max-width:88vw;font-size:13px;padding:9px 17px;border-radius:9px}
+#notice{position:fixed;pointer-events:none;z-index:40;background:#091f32ef;color:#fff;bottom:max(calc(134px + env(safe-area-inset-bottom)),16vh);left:50%;transform:translateX(-50%);width:max-content;max-width:88vw;font-size:13px;padding:9px 17px;border-radius:9px}
 dialog{padding:0;border:0;background:#102536;color:#e8f1f6;margin:0;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none}
 dialog[open]{display:flex;flex-flow:column}
 dialog::backdrop{background:#071925dc}
@@ -138,6 +138,8 @@ dialog button:hover:not(:disabled){color:white;background:#ffffff16}
 #breadcrumb b,#breadcrumb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #breadcrumb b{color:white;font-size:14px}
 #breadcrumb svg{height:14px}
+#breadcrumb:focus{outline:none}
+dialog button:focus-visible{outline-offset:-2px}
 #stage{display:flex;justify-content:center;align-items:stretch;gap:12px;min-height:0;flex:1;padding:13px 16px 10px}
 .panel{min-width:0;max-width:100%;display:flex;flex-direction:column;flex:1;gap:10px}
 .info{display:flex;align-items:center;justify-content:center;gap:9px;font-size:13px;color:#b8cad5}
@@ -170,6 +172,7 @@ dialog button:hover:not(:disabled){color:white;background:#ffffff16}
 .zoom svg{width:15px}
 .error{position:absolute;z-index:5;background:#143145;color:#fff;border-radius:12px;padding:15px}
 
+@media(min-width:701px){#share{min-width:100px}}
 @media(max-width:1390px){
  :root{--gap:25px;--nav:182px;--card-gap:13px}
  .limit{width:94vw}
@@ -239,6 +242,9 @@ dialog button:hover:not(:disabled){color:white;background:#ffffff16}
  .panel{gap:7px}
  .info{gap:5px}
  .info b{font-size:12px}
+ .info.distinct{flex-direction:column;gap:0}
+ .info.distinct b,.info.distinct .context{max-width:100%}
+ .info.distinct .context{display:block;font-size:10px;color:#a4c0d0}
  #strip{padding:1px 13px 6px}
  .transport{gap:3px}
  .steps{gap:4px}
@@ -274,11 +280,11 @@ dialog button:hover:not(:disabled){color:white;background:#ffffff16}
  .info{font-size:10px}
  .window{border-radius:6px}
  .steps{gap:1px}
- .steps button{min-width:26px}
- #play{width:33px;height:33px}
+ .steps button{min-width:clamp(28px,9vw,39px);height:36px}
+ #play{width:36px;height:36px}
  .steps svg{width:16px;height:16px}
- #speed{padding:4px 2px;font-size:12px}
- #clock{font-size:10px;white-space:normal;max-width:61px}
+ #speed{padding:5px 3px;font-size:12px;min-height:32px}
+ #clock{font-size:clamp(10px,2.83vw,12px);letter-spacing:-.015em}
  #strip{padding-inline:9px}
  #queue{gap:5px;padding:7px;width:calc(100vw - 18px)}
  #picked{gap:5px;flex:1}

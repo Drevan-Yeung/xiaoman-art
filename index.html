@@ -13,9 +13,9 @@
 <title>再装一箱！ · 小满号美术图鉴</title>
 <link rel="icon" href="mark.webp">
 <link rel="preload" href="voyage.webp" as="image">
-<link rel="preload" href="items.json" as="fetch" crossorigin="anonymous">
-<link rel="stylesheet" href="gallery.css">
-<script defer src="gallery.js"></script>
+<link rel="preload" href="items.json?v=2" as="fetch" crossorigin="anonymous">
+<link rel="stylesheet" href="gallery.css?v=2">
+<script defer src="gallery.js?v=2"></script>
 </head>
 <body>
 <header class="bar">
@@ -46,10 +46,10 @@
 </main>
 <div id="shade" hidden></div>
 <div id="queue" hidden><div id="picked"></div><button id="compare">并排看</button><button id="clear" aria-label="清空对比栏" data-icon="x"></button></div>
-<dialog id="lightbox" aria-label="作品大图与动画">
+<dialog id="lightbox" aria-labelledby="breadcrumb">
   <div class="tools">
     <button data-icon="back" id="back" title="回到图鉴 (Esc)"></button>
-    <div id="breadcrumb"></div>
+    <div id="breadcrumb" tabindex="-1"></div>
     <div class="toolbar"><button id="choose" title="加入对比"><i data-icon="compare"></i><span>加入对比</span></button><button id="share" title="复制本项链接"><i data-icon="link"></i><span>分享</span></button><button id="close" title="关闭" data-icon="x"></button></div>
   </div>
   <div id="stage"></div>
