@@ -13,9 +13,9 @@
 <title>再装一箱！ · 小满号美术图鉴</title>
 <link rel="icon" href="mark.webp">
 <link rel="preload" href="voyage.webp" as="image">
-<link rel="preload" href="items.json?v=2" as="fetch" crossorigin="anonymous">
-<link rel="stylesheet" href="gallery.css?v=3">
-<script defer src="gallery.js?v=3"></script>
+<link rel="preload" href="items.json?v=26" as="fetch" crossorigin="anonymous">
+<link rel="stylesheet" href="gallery.css?v=26">
+<script defer src="gallery.js?v=26"></script>
 </head>
 <body>
 <header class="bar">
@@ -33,9 +33,9 @@
       <div class="cta"><button id="watch"><i data-icon="play"></i>看满载归港</button><a href="#captain">认识小满<i data-icon="right"></i></a></div>
     </div>
   </div>
-  <div class="mobilebar"><button id="mobile"><i data-icon="list"></i><span>图鉴目录</span><i data-icon="down"></i></button><button id="collapseSm">全部收起</button></div>
+  <div class="mobilebar"><button id="mobile"><i data-icon="list"></i><span>图鉴目录</span><i data-icon="down"></i></button><button type="button" class="autoPreview" aria-pressed="true">自动播放<i aria-hidden="true"></i></button><button id="collapseSm">全部收起</button></div>
   <div class="shelf">
-    <aside id="left"><nav id="directory" aria-label="图鉴目录"></nav></aside>
+    <aside id="left"><button type="button" class="autoPreview" aria-pressed="true"><span>自动播放</span><i aria-hidden="true"></i></button><nav id="directory" aria-label="图鉴目录"></nav></aside>
     <article>
       <div id="found" hidden><span></span><button id="removeFind">清空搜索<i data-icon="x"></i></button></div>
       <div id="chapters"><p class="waiting">正在打开小满的图鉴…</p></div>

@@ -317,3 +317,104 @@ dialog button:focus-visible{outline-offset:-2px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
+/* In-place previews keep the same framing as the artwork. */
+.story{--cols:4}
+.boatRow{--cols:3}
+.six{--cols:6}
+.goodsRow{--cols:8}
+.audioGrid{--cols:5}
+.touchTip{display:none}
+.autoPreview{font-size:13px;color:var(--ink);font-weight:550;letter-spacing:.01em}
+.autoPreview i{position:relative;width:30px;height:17px;border-radius:99px;background:#84949e;transition:background .2s}
+.autoPreview i:before{content:"";position:absolute;width:13px;height:13px;background:white;left:2px;top:2px;border-radius:50%;transition:transform .18s}
+.autoPreview[aria-pressed=true] i{background:var(--accent)}
+.autoPreview[aria-pressed=true] i:before{transform:translateX(13px)}
+#left>.autoPreview{width:calc(100% - 8px);padding:10px 11px;justify-content:space-between;background:#edf1ef;border-radius:11px;margin:0 0 17px}
+#left>.autoPreview[aria-pressed=true]{background:#e3f0eb;color:#056861}
+.autoPreview:focus-visible{outline-offset:-2px}
+.art.pad video{padding:4%}
+.art video{opacity:0;transition:opacity .11s ease}
+.art video.ok{opacity:1}
+.motionCard.running>img{opacity:0}
+.motionCard.running:before{content:"";position:absolute;inset:auto 0 0;height:3px;background:linear-gradient(to right,#5aebd5 0 var(--pct,0%),#1833442b var(--pct,0%) 100%);z-index:3}
+.motionCard.stopped:before{background:linear-gradient(to right,#ffc451 0 var(--pct,0%),#1833442b var(--pct,0%) 100%)}
+.art .time{z-index:3;pointer-events:none}
+.motionCard.running .time,.art.sounding .time,.art.loading .time{opacity:0}
+.art.loading:before{content:'';position:absolute;z-index:4;width:19px;height:19px;border-radius:50%;border:2px solid #10354547;border-top-color:white;background:#10354533;animation:seek-spin .85s linear infinite}
+.art.stopped .time,.needsTap .time{opacity:1}
+.art.stopped .time{bottom:10px}
+.title .enlarge,.audioGrid .title svg{height:13px;width:13px;color:#7d939c}
+.title:hover .enlarge{color:var(--accent)}
+figcaption .title{gap:5px}
+.art .wave span.heard{color:#ffcf6a}
+.art.sounding .speaker{background:#ffcf6a;color:#183344}
+@media(hover:none){
+ .pointerTip{display:none}
+ .touchTip{display:inline}
+ .title{min-height:32px}
+ .pin{width:30px;height:30px}
+}
+@media(max-width:1199px){
+ .six{--cols:3}
+ .goodsRow{--cols:4}
+ .audioGrid{--cols:3}
+}
+@media(max-width:950px){
+ #left>.autoPreview{display:none}
+ .mobilebar .autoPreview{font-size:12px;height:28px}
+ .audioGrid{--cols:3}
+}
+@media(max-width:700px){
+ .story,.button,.audioGrid,.boatRow{--cols:2}
+ .goodsRow{--cols:4}
+ .wide{--cols:1}
+ .wide .art{max-height:168px}
+ .six{--cols:3}
+ .art .time{font-size:10px}
+}
+@media(max-width:550px){
+ .six,.original{--cols:2}
+ .goodsRow{--cols:4}
+ .goodsRow figcaption{flex-direction:column;align-items:center}
+ .goodsRow figcaption .title{min-height:0}
+ .goodsRow .pin{height:20px}
+}
+@media(max-width:420px){
+ #mobile{font-size:12px;gap:4px}
+ #mobile span{max-width:6.5em;overflow:hidden;text-overflow:ellipsis}
+ .mobilebar .autoPreview{gap:5px}
+ .goodsRow{--cols:2}
+ .goodsRow figcaption{flex-direction:row}
+ .goodsRow .pin{height:30px}
+ .audioGrid .title svg{display:none}
+}
+@media(max-width:360px){
+ #mobile svg:first-child{display:none}
+ #mobile span{max-width:5.5em}
+ .mobilebar .autoPreview{font-size:11px}
+ .pin{width:24px}
+ .audioGrid{--cols:1}
+}
+@media(max-width:360px){
+ .bar .row{gap:8px}
+ .bar .search{width:auto;flex:auto;min-width:0}
+ .bar .logo{gap:4px}
+}
+@media(min-width:421px) and (max-width:550px){
+ .goodsRow figcaption{flex-direction:row}
+ .goodsRow .pin{height:28px;width:22px}
+ .goodsRow .title{font-size:11px}
+}
+@media(min-width:951px){
+ #left>.autoPreview{position:sticky;top:0;z-index:1;box-shadow:0 0 0 5px var(--paper)}
+}
+/* Preserve each source aspect ratio while aligning shot edges within a row. */
+@media(min-width:701px){
+ #group-films-1 .cards{grid-template-columns:1.109fr repeat(3,minmax(0,1fr))}
+}
+@media(max-width:700px){
+ #group-films-1 .cards .card:first-child .art{aspect-ratio:.46209;background:linear-gradient(#a9d6f5,#11364a)}
+}
+@media(min-width:551px){
+ #group-background-2 .cards{grid-template-columns:1fr 1fr 1.1845fr}
+}
