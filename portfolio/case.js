@@ -115,7 +115,7 @@ window.VoyageUI=(()=>{
  function animateIn(el){roll(el,[{opacity:.1,transform:'translateY(9px) scale(.985)'},{opacity:1,transform:'none'}],360)}
  const watch=(node,cb,threshold=0.15,margin='0px')=>{
   if(!('IntersectionObserver'in window)){cb(true);return}
-  const io=new IntersectionObserver(([e])=>cb(e.isIntersecting&&e.intersectionRatio>=threshold),{rootMargin:margin,threshold:[0,threshold]})
+  const io=new IntersectionObserver(list=>{const e=list[list.length-1];cb(e.isIntersecting&&e.intersectionRatio>=threshold)},{rootMargin:margin,threshold:[0,threshold]})
   io.observe(node)
   return io
  }
@@ -235,7 +235,14 @@ window.VoyageUI=(()=>{
  const running=(el,k)=>{
    if(el.classList.contains('paused')===k){el.classList.toggle('paused',!k);label(el,k?'暂停':'播放')}
  }
- const safePlay=v=>{let p=v.play();if(p)p.catch(()=>{})}
+ const safePlay=(v,onDenied)=>{
+   const url=v.getAttribute('src')
+   const task=v.play()
+   task?.catch(error=>{
+      if(error.name==='AbortError'||!v.paused||!url||v.getAttribute('src')!==url)return
+      onDenied?.()
+   })
+ }
  const stopSound=(except=null)=>{document.dispatchEvent(new CustomEvent('case-audio',{detail:except}))}
  const ownSound=(owner,fn)=>{document.addEventListener('case-audio',e=>{if(e.detail!==owner)fn()})}
  const opening=$('.footage video')
@@ -255,7 +262,53 @@ window.VoyageUI=(()=>{
    costume=i
    document.dispatchEvent(new CustomEvent('folio-dress',{detail:i}))
  }
- return {suit,stageWatch,get costume(){return costume},$,$$,low,auto,active,print,set,press,label,clamp,roll,animateIn,watch,seek,stamp,running,safePlay,stopSound,ownSound}
+ // Playback still belongs to stageWatch. This wider band only owns retention.
+ const compact=document.documentElement.hasAttribute('data-compact')
+ const posters=$$('video[data-cover]'),nearbyPosters=new WeakSet()
+ for(const v of posters){
+   const show=()=>{v.poster=auto()?v.dataset.cover:v.dataset.static}
+   if(!compact)show()
+   else watch(v,near=>{
+     if(near){nearbyPosters.add(v);show()}
+     else{
+       nearbyPosters.delete(v)
+       if(!v.hasAttribute('src'))v.removeAttribute('poster')
+     }
+   },0,'1000px 0px')
+ }
+ const videoPath=(id,full=false)=>'./film/'+(compact&&!full?'mobile/':'')+id+'.mp4'
+ const eject=v=>{
+   if(!v.hasAttribute('src'))return
+   v.pause()
+   v.autoplay=false
+   v.removeAttribute('src')
+   // A quick reversal may remain inside the wider poster band. Keep its
+   // cover visible there until the first returning frame has decoded.
+   if(compact&&v.hasAttribute('data-cover')&&!nearbyPosters.has(v))v.removeAttribute('poster')
+   delete v.dataset.video
+   v.load()
+ }
+ function residency(anchor,free,restore,delay=820,buffer=.46){
+   if(!compact||!window.IntersectionObserver)return
+   const distance=Math.round(Math.max(310,Math.min(innerHeight*buffer,1200)))
+   let near=false,timer=0,cold=false
+   const drop=()=>{
+      clearTimeout(timer);timer=0
+      if(cold||print())return
+      cold=free()!==false
+   }
+   const changed=()=>{
+      clearTimeout(timer);timer=0
+      if(near&&!document.hidden){
+        if(cold){cold=false;restore?.()}
+      }else if(!cold)timer=setTimeout(drop,delay)
+   }
+   watch(anchor,inside=>{near=inside;changed()},0,distance+'px 0px')
+   document.addEventListener('visibilitychange',changed)
+   window.addEventListener('pagehide',drop)
+   window.addEventListener('pageshow',changed)
+ }
+ return {compact,videoPath,eject,residency,suit,stageWatch,get costume(){return costume},$,$$,low,auto,active,print,set,press,label,clamp,roll,animateIn,watch,seek,stamp,running,safePlay,stopSound,ownSound}
 })()
 
 
@@ -265,18 +318,101 @@ const $=s=>document.querySelector(s),all=s=>Array.from(document.querySelectorAll
 const rm=matchMedia('(prefers-reduced-motion:reduce)')
 const desc={bird:'轻点抛钩',ticking:'松爪预警',cabinetEnd:'全收集',combo:'船员套装',mix:'船只混搭',confirm:'确认购买',sold:'货款到账',home:'满载选择',two:'两倍签收',three:'三倍签收',five:'满载而归',clear:'订单完成',chart:'海图换港',play:'落箱与平衡',shark:'五倍夺宝',crab:'风车湾 · 夺箱',walrus:'极光港 · 夺箱',result:'订单完成',sink:'翻船结算',bill:'货栈交货单',roam:'自由远航',cabinet:'三港收藏室',look:'小满换装'}
 let automatic=!rm.matches,inSight=false,driver='',opener,wasPlaying=false,session=0,where=0,cameFrom=0
-if(!automatic){v.autoplay=false;v.pause()}
-rm.addEventListener?.('change',ev=>{if(ev.matches){automatic=false;v.autoplay=false;v.pause()}})
-const play=()=>v.play().catch(()=>{if(!v.paused)return;icon()})
-const check=()=>{if(!inSight||document.querySelector('dialog[open]')||document.hidden||!automatic)v.pause();else play()}
+const {videoPath,eject,residency,active}=VoyageUI
+const cue=surface.querySelector('.reelCue')
+let saved=0,resumeAt=null,serial=0,blocked=false,requested=false,loadingTimer=0,stallTimer=0,attempted=false
+function prompt(key=''){
+ clearTimeout(loadingTimer);clearTimeout(stallTimer);loadingTimer=stallTimer=0
+ const words={wait:'加载中…',tap:'轻点播放',retry:'点按重试'}
+ if(key)surface.dataset.cue=key
+ else delete surface.dataset.cue
+ cue.hidden=!key
+ cue.textContent=words[key]||''
+ icon()
+}
+function pending(){
+ if(!visible()||!automatic||blocked||loadingTimer||surface.dataset.cue==='wait')return
+ loadingTimer=setTimeout(()=>{
+   loadingTimer=0
+   if(!visible()||!automatic||blocked||v.readyState>=3&&!v.paused)return
+   prompt('wait')
+   stallTimer=setTimeout(()=>{
+      if(visible()&&automatic&&(v.paused||v.readyState<3))prompt('retry')
+   },8500)
+ },450)
+}
+function visible(){return inSight&&active()}
+function attach(){
+ if(v.hasAttribute('src')&&!v.error)return
+ if(v.error)eject(v)
+ v.autoplay=false;v.preload='auto'
+ if(resumeAt===null&&saved>.01)resumeAt=saved
+ v.src=videoPath('voyage')
+}
+function seekTo(t){
+ saved=t;resumeAt=t
+ if(v.readyState>=1){
+   v.currentTime=Math.max(0,Math.min(t,v.duration||t))
+   resumeAt=null
+ }
+}
+function stop(){
+ serial++;requested=false;v.autoplay=false
+ if(!v.paused)v.pause()
+ prompt(blocked||rm.matches&&!automatic&&!attempted?'tap':'')
+}
+function play(user=false){
+ if(!visible()||!automatic||blocked&&!user)return
+ if(user){
+   attempted=true;blocked=false;requested=false
+   if(surface.dataset.cue==='retry'){
+     saved=v.currentTime||saved
+     eject(v)
+   }
+   prompt()
+ }
+ attach()
+ if(!v.paused&&v.readyState>=3){prompt();return}
+ if(requested&&!user)return
+ const run=++serial
+ requested=true
+ pending()
+ // Keep play inside the original tap. Waiting for metadata loses user activation.
+ const rejected=error=>{
+  if(run!==serial)return
+  requested=false
+  if(!visible()||!automatic||!v.paused)return
+  blocked=true
+  prompt(error?.name==='NotAllowedError'||error?.name==='AbortError'?'tap':'retry')
+ }
+ try{
+  const task=v.play()
+  task?.then(()=>{if(run===serial)requested=false},rejected)
+ }catch(e){rejected(e)}
+}
+function check(){
+ if(!visible()){stop();return}
+ if(!automatic){
+   if(saved>0&&!v.hasAttribute('src'))attach()
+   stop();return
+ }
+ if(blocked){prompt(v.error?'retry':'tap');return}
+ play()
+}
 function icon(){
- let name=v.paused?'播放实玩剪辑':'暂停实玩剪辑'
+ const off=v.paused||blocked||surface.dataset.cue==='retry'
+ let name=surface.dataset.cue==='retry'?'重新加载实玩剪辑':off?'播放实玩剪辑':'暂停实玩剪辑'
  for(let el of [surface,pp])el.setAttribute('aria-label',name)
- pp.classList.toggle('waited',v.paused)
+ pp.classList.toggle('waited',off)
  level.classList.toggle('off',v.muted);level.setAttribute('aria-label',v.muted?'打开声音':'静音')
 }
+rm.addEventListener?.('change',ev=>{
+ if(ev.matches){automatic=false;attempted=false;blocked=false;stop()}
+ else if(!attempted){automatic=true;check()}
+})
+if(!automatic)stop()
 function update(){
- const t=v.currentTime,d=v.duration||41.767
+ const t=resumeAt??v.currentTime,d=v.duration||41.767
  time.textContent='00:'+('0'+Math.floor(t)).slice(-2)
  bar.value=Math.round(t*1000);bar.max=Math.round(d*1000)
  bar.style.setProperty('--load',(t*100/d)+'%')
@@ -285,16 +421,46 @@ function update(){
  clips.forEach((c,i)=>{if(t>=Number(c.dataset.clip))idx=i})
  clips.forEach((c,i)=>c.setAttribute('aria-pressed',String(idx===i)))
 }
-function movie(){automatic=v.paused;if(!automatic)v.pause();else play();icon()}
+function movie(){
+ if(!v.paused&&!blocked&&surface.dataset.cue!=='retry'){attempted=true;automatic=false;stop();return}
+ automatic=true;play(true)
+}
 surface.onclick=pp.onclick=movie
-level.onclick=()=>{v.muted=!v.muted;if(!v.muted&&v.paused){automatic=true;play()} icon()}
-v.addEventListener('play',icon);v.addEventListener('pause',icon);v.addEventListener('volumechange',icon)
-v.addEventListener('loadedmetadata',update);v.addEventListener('timeupdate',update)
-bar.addEventListener('input',()=>{v.currentTime=+bar.value/1000;update()})
-all('[data-clip]').forEach(el=>el.onclick=()=>{v.currentTime=+el.dataset.clip;automatic=true;play();update()})
-document.addEventListener('visibilitychange',check)
+level.onclick=()=>{v.muted=!v.muted;if(!v.muted&&(v.paused||blocked)){automatic=true;play(true)}icon()}
+v.addEventListener('play',icon)
+v.addEventListener('pause',()=>{
+ icon()
+ if(automatic&&!blocked&&!requested&&visible()&&v.hasAttribute('src')&&!v.ended&&v.paused)prompt('tap')
+})
+v.addEventListener('volumechange',icon)
+v.addEventListener('loadedmetadata',()=>{if(resumeAt!==null)seekTo(resumeAt);update()})
+v.addEventListener('playing',()=>{
+ if(!active()||!automatic||!inSight&&scrollY>innerHeight){stop();return}
+ requested=false;blocked=false;prompt()
+})
+v.addEventListener('waiting',pending)
+v.addEventListener('stalled',pending)
+v.addEventListener('error',()=>{
+ if(!v.hasAttribute('src'))return
+ requested=false;blocked=true;prompt('retry')
+})
+v.addEventListener('timeupdate',()=>{
+ if(!v.hasAttribute('src')||resumeAt!==null)return
+ if(v.readyState>=2&&v.currentTime>0&&!v.paused&&surface.dataset.cue)prompt()
+ saved=v.currentTime;update()
+})
+bar.addEventListener('input',()=>{const t=+bar.value/1000;attach();seekTo(t);update()})
+all('[data-clip]').forEach(el=>el.onclick=()=>{
+ automatic=true;attach();seekTo(+el.dataset.clip);play(true);update()
+})
 VoyageUI.stageWatch(v,(inside,starting)=>{inSight=inside;if(!starting)check()},.1,{intro:true})
 document.addEventListener('case-resume',check)
+document.addEventListener('quietAll',stop)
+residency(v,()=>{
+ if(!v.hasAttribute('src'))return
+ if(resumeAt===null&&v.readyState>=1)saved=v.currentTime
+ stop();eject(v)
+},()=>{if(visible())check()})
 function spawn(){document.dispatchEvent(new Event("quietAll"));
  let token=++session
  const waiting=$('#buffer')
@@ -537,7 +703,7 @@ function getCore(){
  return request=new Promise((ok,no)=>{
    const js=document.createElement('script')
    js.onload=()=>ok(window.HarborCore);js.onerror=()=>{request=null;js.remove();no('motion')}
-   js.src='./motion/game.js';document.head.append(js)
+   js.src='./motion/game.js?mobile=2';document.head.append(js)
  })
 }
 VoyageUI.motionCore=getCore
@@ -546,6 +712,11 @@ const timeline=(node)=>{
  const kind=node.dataset.exhibit,duel=kind==='punch',sel=s=>$(s,node),all=s=>$$(s,node),op=id=>sel('[data-do="'+id+'"]')
  let core,runner,gone,loading=null,ready=false,fps=0,watching=false,delayed=0,pause=true,stamped=-1,runningFrame=0,speed=1,sounding=false,mode=duel?'strike':'auto',speedMemo=1
  const panel=sel('.handset'),screen=sel('canvas'),companion=sel('.lensKey canvas'),list=sel('.scrubber'),ops=sel('.transport'),toggle=op('pause'),ear=op('sound'),act=op('act'),mine=op('mine'),banner=sel('.inlay'),title=sel('.inlay span'),card=sel('.endResult'),phrase=sel('[data-phrase]'),aim=sel('.aimPad'),note=sel('[data-help]'),note0=note.textContent,mix=sel('.mixer'),vibe=op('vibe')
+ let generation=0,prewarm=0
+ if(VoyageUI.compact){
+   screen.width=585;screen.height=1266
+   if(companion){companion.width=702;companion.height=317}
+ }
  const hands=all('[data-hit]'),face=all('[data-aim]'),lock=all('[data-mode]')
  const falls=all('[data-fall]'),delays=[14,42,118,184]
  let fallStart=-1,lossMode=false,listenUntil=136,lastGradient=null,autoStop=0
@@ -747,6 +918,9 @@ const timeline=(node)=>{
     peek(st,pane)
     if(expanded||pane.dataset.glance==='true'){
       if(st.phase==='aim'){
+        if(VoyageUI.compact)for(const layer of layers){
+          if(layer.width!==526){layer.width=526;layer.height=238}
+        }
         runner.parts(layers)
         stackInfo(currentFace,st)
       }
@@ -840,6 +1014,7 @@ const timeline=(node)=>{
    clearTimeout(introEnd)
    const pane=sel('.unstack')
    pane.removeAttribute('data-glance')
+   if(VoyageUI.compact)releaseLayers()
  }
  function peek(st,pane){
    if(glimpsed||!glanceVisible||!auto()||!active()||!ready||live||trained||pane.dataset.open==='true'||st.phase!=='aim'||st.remain<1.5)return
@@ -875,6 +1050,16 @@ const timeline=(node)=>{
    },.03,{cue:true})
  }
  const layers=all('[data-plane]')
+ let layerTimer=0
+ function releaseLayers(){
+   clearTimeout(layerTimer)
+   layerTimer=setTimeout(()=>{
+     const pane=sel('.unstack')
+     if(pane?.dataset.open==='true'||pane?.dataset.glance)return
+     for(const layer of layers)if(layer.width>1)layer.width=layer.height=1
+   },590)
+ }
+ if(VoyageUI.compact)for(const layer of layers)layer.width=layer.height=1
  function stackInfo(i,st){
    const p=sel('.unstack'),urgent=i>=2,green=i%2===1
    p.dataset.layerState=i
@@ -953,16 +1138,26 @@ const timeline=(node)=>{
  async function ensure(){
   if(ready)return true
   if(loading)return loading
+  const ticket=++generation
   loading=(async()=>{
     try{
-      core=await getCore();await core.ready(kind)
-      runner=core.make(kind,screen,companion,signal)
-      ready=true
-      select(mode,false);node.setAttribute('data-loaded','')
-      if(auto()&&!trained)startRun()
-      else if(!trained&&print())still(duel?76:328)
+      core=await getCore()
+      if(ticket!==generation)return false
+      await core.ready(kind)
+      if(ticket!==generation)return false
+      if(runner){
+        // The simulator holds the exact timeline, including an unfinished take.
+        ready=true;paint();housekeeping()
+      }else{
+        runner=core.make(kind,screen,companion,signal)
+        ready=true
+        select(mode,false);node.setAttribute('data-loaded','')
+        if(auto()&&!trained)startRun()
+        else if(!trained&&print())still(duel?76:328)
+      }
       return true
     }catch(e){
+      if(ticket!==generation)return false
       ready=false;set(note,'载入失败，点按重试');console.error('Motion / '+kind,e);loading=null;return false
     }
   })()
@@ -1094,7 +1289,18 @@ const timeline=(node)=>{
      }
    }else if(ready&&!pause)run()
  }
- watch(node,show=>{if(show)ensure()},0,'300px 0px')
+ watch(node,near=>{
+   clearTimeout(prewarm)
+   if(near)prewarm=setTimeout(ensure,90)
+ },0,'760px 0px')
+ VoyageUI.residency(node,()=>{
+   clearTimeout(prewarm);generation++
+   if(runningFrame)cancelAnimationFrame(runningFrame)
+   runningFrame=then=0
+   if(ready)runner.off()
+   ready=false;loading=null
+   core?.release(kind)
+ },()=>{if(watching||glanceVisible)ensure()},580,1.23)
  VoyageUI.stageWatch(panel,(on,starting)=>{watching=on
  if(starting){pause=true;trained=true;return}
  if(on){
@@ -1103,7 +1309,11 @@ const timeline=(node)=>{
    housekeeping()
  }},.06)
  document.addEventListener('quietAll',()=>{gone=true;housekeeping()})
- document.addEventListener('case-resume',()=>{gone=false;housekeeping()})
+ document.addEventListener('case-resume',()=>{
+    gone=false
+    if(watching&&!ready)ensure().then(housekeeping)
+    else housekeeping()
+ })
  low.addEventListener?.('change',()=>{if(!auto()&&!live)halt()})
  if(!duel)node.addEventListener('click',e=>{if(sel('.unstack').dataset.open==='true'&&!e.target.closest('.unstack,.scales')&&!live){setOpen(false)}})
  node.addEventListener('cancel-frame',()=>{if(ready&&!live)halt()})
@@ -1220,13 +1430,13 @@ const names={gale:'迎风稳钩',gull:'海鸟空投',fish:'放箱赶鱼',streak:
 const namesList=Object.keys(names)
 const openDialog=$('#clipView')
 const hold=id=>auto()?'film/first-'+id+'.webp':'film/'+id+'.jpg'
-function media(v,id){
+function media(v,id,full=false){
  if(!v)return
  v.muted=true;v.setAttribute('disablepictureinpicture','')
  if(v.dataset.video!==id){
    if(v.getAttribute('poster')?.replace(/^\.\//,'')!==hold(id))v.poster=hold(id)
    v.dataset.video=id;v.preload='auto'
-   v.src='film/'+id+'.mp4';v.load()
+   v.src=VoyageUI.videoPath(id,full)
  }
 }
 function theatre(root){
@@ -1292,7 +1502,11 @@ function theatre(root){
    stopLoop();ui()
  }
  function sync(){
-   if(!allowed()||!permitted){pause();return}
+   if(!allowed()||!permitted){
+     pause()
+     if(allowed()&&manual&&!loaded&&pending>=0)connect()
+     return
+   }
    if(!film)return
    if(!loaded){connect();return}
    if(film.ended||film.currentTime>=(nframes()-.51)/fps){film.currentTime=0;draw(0)}
@@ -1311,10 +1525,13 @@ function theatre(root){
    // A fresh source is already at frame zero. Seeking it again in loadeddata
    // stalls decoding just as the first frame is uncovered. Keep explicit seeks.
    if(film.dataset.video!==id&&pending===0)pending=-1
-   loading=true;media(film,id)
+   loading=true;media(film,id,modal)
    film.muted=!audible;film.playbackRate=rate
    if(film.readyState>=2)prepare(film)
-   else if(permitted)safePlay(film)
+   else if(permitted){
+     const phase=cycle
+     safePlay(film,()=>{if(phase===cycle&&allowed()){permitted=false;pause()}})
+   }
  }
  function prepare(v){
    if(v!==film||v.dataset.video!==id||!loading)return
@@ -1389,7 +1606,10 @@ function theatre(root){
    })
  }
  function select(k,user=true,rejoin=0){
-   if(film){film.muted=true;pause()}
+   if(film){
+     film.muted=true;pause()
+     if(VoyageUI.compact&&bill&&film!==screens[k==='clear'?0:k==='wet'?2:1])VoyageUI.eject(film)
+   }
    ++cycle
    if(user){manual=true;permitted=true}
    id=k;pending=0;meter=-1;mark=-1;loaded=false;loading=false
@@ -1443,7 +1663,16 @@ function theatre(root){
  slides.forEach((el,i)=>el.onclick=()=>select(['clear',treasure,'wet'][i]))
  if(!modal){
    select(id,false)
-   VoyageUI.stageWatch(sel(bill?'.boards':'.rushes .posterGlass'),(on,starting)=>{
+   const anchor=sel(bill?'.boards':'.rushes .posterGlass')
+   VoyageUI.residency(anchor,()=>{
+     if(!film?.hasAttribute('src'))return
+     if(loaded&&pending<0)pending=Math.max(0,meter)
+     ++cycle;loading=false;loaded=false;pause()
+     if(bill)boards[slot].classList.remove('ready')
+     if(track)sel('.rushes').classList.remove('cutReady')
+     screens.forEach(VoyageUI.eject)
+   },()=>{if(shown)sync()})
+   VoyageUI.stageWatch(anchor,(on,starting)=>{
      shown=on
      if(starting){permitted=false;return}
      if(!shown){if(audible)sound(false);pause();return}
@@ -1461,7 +1690,11 @@ function theatre(root){
       opener=b;document.dispatchEvent(new Event('quietAll'));HarborZoom.begin(root,b,sel('.bigShort'));shown=true;select(b.dataset.loop,true,$('video',b)?.currentTime||0)
    }))
    const exit=e=>{if(root.open){shown=false;pause();sound(false)
-     HarborZoom.leave(root,()=>{root.close();opener?.focus({preventScroll:true})},opener,e?.type==='pagehide')
+     HarborZoom.leave(root,()=>{
+       ++cycle;loading=false;loaded=false
+       if(film)VoyageUI.eject(film)
+       root.close();opener?.focus({preventScroll:true})
+     },opener,e?.type==='pagehide')
    }}
    op('exit').onclick=exit
    root.addEventListener('cancel',e=>{e.preventDefault();exit()})
@@ -1481,6 +1714,7 @@ for(const n of $$('.shoal-films video')){
  const update=()=>{if(!active()||!seen||!auto()||n.closest('[hidden]')){n.pause();return}
   media(n,n.dataset.src);safePlay(n)
  }
+ VoyageUI.residency(n,()=>VoyageUI.eject(n),update)
  VoyageUI.stageWatch(n,on=>{seen=on;update()},.15,{manual:false})
  document.addEventListener('quietAll',()=>n.pause())
  document.addEventListener('case-resume',update)
@@ -1510,21 +1744,29 @@ function createStage(root){
   loading=true
   for(const v of movies){
    v.muted=v!==master()||!audible;v.defaultPlaybackRate=speed;v.preload='auto';v.playsInline=true;v.loop=false
-   v.src='film/'+v.dataset.film+'.mp4'
+   v.src=VoyageUI.videoPath(v.dataset.film)
+  }
+ }
+ function startVideo(v){
+   const id=master()
+   safePlay(v,()=>{
+     if(!readyToRun()||master()!==id||v!==id)return
+     want=false;update()
+   })
+ }
+ for(const v of movies){
    v.addEventListener('loadedmetadata',()=>{
     if(position>0)v.currentTime=Math.min(position,tmax(v));v.playbackRate=speed
    })
    v.addEventListener('canplay',()=>{
-     if(readyToRun()&&v.paused&&!v.ended)safePlay(v)
+     if(loading&&readyToRun()&&v.paused&&!v.ended)startVideo(v)
    })
    v.addEventListener('ended',()=>{
      if(master()!==v)return
      if(readyToRun()){seekTo(0);update()}
      else paint(end)
    })
-   v.addEventListener('error',()=>{root.classList.add('lostFilm')})
-   v.load()
-  }
+   v.addEventListener('error',()=>{if(v.hasAttribute('src'))root.classList.add('lostFilm')})
  }
  bar.max=end
  function sound(on){
@@ -1571,10 +1813,11 @@ function createStage(root){
   raf=requestAnimationFrame(tick)
  }
  function update(){
+  if(shown&&active()&&explicit&&position>0&&!loading)init()
   if(readyToRun()){
     init()
     if(master().ended||position>=end-.02)seekTo(0)
-    for(let v of movies)if(v.paused&&!v.ended)safePlay(v)
+    for(let v of movies)if(v.paused&&!v.ended)startVideo(v)
     if(!raf)raf=requestAnimationFrame(tick)
   }else{
     for(let v of movies)if(!v.paused)v.pause()
@@ -1629,7 +1872,14 @@ function createStage(root){
  })
  document.addEventListener('case-resume',()=>update())
  low.addEventListener?.('change',()=>{if(!explicit){want=auto();update()}})
- VoyageUI.stageWatch(fight?q('.rivalline'):q('.scenicFilm'),(yes,starting)=>{
+ const anchor=fight?q('.rivalline'):q('.scenicFilm')
+ VoyageUI.residency(anchor,()=>{
+   if(!loading)return
+   if(master().readyState>=2&&!master().seeking)position=master().currentTime
+   cancelAnimationFrame(raf);raf=0;loading=false
+   movies.forEach(VoyageUI.eject)
+ },()=>{if(shown)update()})
+ VoyageUI.stageWatch(anchor,(yes,starting)=>{
    shown=yes
    if(starting)return
    if(!shown&&audible)sound(false)
@@ -1653,6 +1903,8 @@ $$('[data-scene]').forEach(createStage)
  const chain=sel('[data-chain]'),joints=sel('[data-bones]'),play=op('pause'),speed=all('[data-rate]')
  const seq=[9,12,13,14,16,19,1,3,7,17,18,11,10,8,4,15,5,6,2,0]
  let current=9,coat=0,port=0,previous=-1,core=null,shown=false,manual=false,want=auto(),raf=0,prevTime=0,t=.8,rate=1,overlay=false,cycle=true,queue=null,delay=0,hover=null,reps=0
+ let cycleId=0,firstPaint=true
+ if(VoyageUI.compact){cv.width=760;cv.height=715}
  const name=i=>cards[i].dataset.move
  const key=i=>Number(cards[i].dataset.key)
  const group=i=>Math.floor(i/5)
@@ -1676,11 +1928,18 @@ $$('[data-scene]').forEach(createStage)
     times.style.setProperty('--scenePct',clamp(time/duration(current))*100+'%')
  }
  function miniature(i,time=key(i)){
-    if(core)core.actor($('canvas',cards[i]),name(i),time,coat,false,port)
+    if(!core)return
+    const c=$('canvas',cards[i])
+    if(c.width===1){c.width=204;c.height=192}
+    core.actor(c,name(i),time,coat,false,port)
  }
  function previews(){
    if(!core)return
    const start=group(current)*5
+   if(VoyageUI.compact)for(let i=0;i<cards.length;i++){
+     const c=$('canvas',cards[i])
+     if((i<start||i>=start+5)&&c.width>1)c.width=c.height=1
+   }
    for(let j=start;j<start+5;j++)miniature(j)
  }
  function choose(i,run=true,showKey=false){
@@ -1723,12 +1982,22 @@ $$('[data-scene]').forEach(createStage)
  async function load(){
     if(core)return core
     if(queue)return queue
+    const ticket=++cycleId
     queue=VoyageUI.motionCore().then(async mod=>{
+      if(ticket!==cycleId)return null
       await mod.loadCaptain()
-      core=mod;choose(current,false,true)
-      if(!manual)delay=.09
+      if(ticket!==cycleId)return null
+      core=mod
+      if(firstPaint){
+        choose(current,false,true);firstPaint=false
+        if(!manual)delay=.09
+      }else showFrame()
+      delete host.dataset.fallback
       previews();host.dataset.ready='1';update();return core
-    }).catch(e=>{queue=null;host.dataset.fallback='true';return null})
+    }).catch(()=>{
+      if(ticket===cycleId){queue=null;host.dataset.fallback='true'}
+      return null
+    })
     return queue
  }
  async function engage(){
@@ -1778,7 +2047,17 @@ $$('[data-scene]').forEach(createStage)
    b.onpointerleave=()=>{if(hover&&i===hover.i){hover=null;miniature(i);update()}}
  }
  times.oninput=async()=>{let val=Number(times.value);if(await engage()){want=false;delay=0;t=val/30;showFrame();update()}}
- watch(host,v=>{if(v)load()},.01,'320px')
+ let warmup=0
+ watch(host,v=>{
+    clearTimeout(warmup)
+    if(v)warmup=setTimeout(load,80)
+ },.01,'420px 0px')
+ VoyageUI.residency(host,()=>{
+    clearTimeout(warmup);cycleId++
+    if(raf)cancelAnimationFrame(raf)
+    raf=prevTime=0;hover=null;core=queue=null
+    window.HarborCore?.release('captain')
+ },()=>{if(shown)load()},620,1.1)
  VoyageUI.stageWatch(sel('.actorFoot'),(v,starting)=>{
   shown=v
   if(starting){want=false;return}
@@ -1806,11 +2085,14 @@ function progress(t){
 }
 function preload(){
  for(let v of screens())if(!v.hasAttribute('src')){
-   v.muted=true;v.preload='auto';v.src='film/'+v.dataset.id+'.mp4';v.playbackRate=rate
+   v.muted=true;v.preload='auto';v.src=VoyageUI.videoPath(v.dataset.id);v.playbackRate=rate
+ }
+}
+for(const v of all('video')){
    v.addEventListener('loadedmetadata',()=>{
      v.playbackRate=rate;if(current().contains(v)&&ratio>.005)v.currentTime=Math.min(v.duration-.002,ratio*duration())
    })
-   v.addEventListener('playing',()=>running(play,true))
+   v.addEventListener('playing',()=>{if(go()&&current().contains(v))running(play,true);else v.pause()})
    v.addEventListener('ended',()=>{
      if(v!==reference()||!go())return
      round++
@@ -1818,7 +2100,6 @@ function preload(){
         show((group+1)%views.length)
      }else{align(0);setMode()}
    })
- }
 }
 function align(t){
  const u=clamp(t,0,.999)
@@ -1843,13 +2124,21 @@ function stop(){
  cancelAnimationFrame(raf);raf=0;running(play,false)
 }
 function setMode(){
- if(!go()){stop();return}
+ if(!go()){
+   stop()
+   if(visible&&active()&&explicit&&ratio>0)preload()
+   return
+ }
  preload();if(reference().ended||ratio>=.999)align(0)
- for(let v of screens()){v.playbackRate=rate;if(v.paused)safePlay(v)}
+ for(let v of screens()){v.playbackRate=rate;if(v.paused)safePlay(v,()=>{
+   if(go()&&current().contains(v)){want=false;stop()}
+ })}
  if(!raf)raf=requestAnimationFrame(tick)
 }
 function show(index){
- stop();group=index;round=0
+ stop()
+ if(VoyageUI.compact&&index!==group)screens().forEach(VoyageUI.eject)
+ group=index;round=0
  for(let i=0;i<views.length;i++){
    const on=i===index
    press(names[i],on);views[i].hidden=!on;captions[i].hidden=!on
@@ -1862,7 +2151,7 @@ const cycle=on=>{
 }
 const manual=()=>{explicit=true;visible=true}
 for(let [i,n] of names.entries())n.onclick=()=>{manual();want=true;cycle(false);show(i)}
-for(let n of [play,...all('[data-duet]')])n.onclick=()=>{manual();want=!want;setMode()}
+for(let n of [play,...all('[data-duet]')])n.onclick=()=>{manual();want=!want||reference().paused;setMode()}
 sel('[data-do=replay]').onclick=()=>{manual();align(0);round=0;want=true;setMode()}
 slow.onclick=()=>{rate=rate===1?.5:1;for(let v of all('video')){v.defaultPlaybackRate=rate;v.playbackRate=rate}press(slow,rate===.5);label(slow,rate===.5?'恢复原速':'半速播放');setMode()}
 loop.onclick=()=>{manual();cycle(!cycling);if(cycling)want=true;setMode()}
@@ -1870,6 +2159,10 @@ bar.onpointerdown=()=>{manual();dragging=true;was=want;want=false;setMode()}
 bar.oninput=()=>{manual();want=false;setMode();align(+bar.value)}
 const endDrag=()=>{if(dragging){dragging=false;want=was;setMode()}}
 bar.addEventListener('pointerup',endDrag);bar.addEventListener('pointercancel',endDrag);bar.addEventListener('lostpointercapture',endDrag)
+VoyageUI.residency(sel('.comparePair'),()=>{
+ stop()
+ all('video').forEach(VoyageUI.eject)
+},()=>{if(visible)setMode()})
 VoyageUI.stageWatch(sel('.comparePair'),(v,starting)=>{visible=v;if(starting){want=false;return}if(!explicit)want=auto();setMode()},.19)
 document.addEventListener('quietAll',stop)
 document.addEventListener('case-resume',setMode)
